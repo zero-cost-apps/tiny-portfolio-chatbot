@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Portfolio AI Chatbot — Technical Architecture",
+    "output": ".archify/architecture-portfolio-rag-20261201-010100/portfolio-rag-technical.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "visitor",
+      "type": "external",
+      "label": "User Browser",
+      "sublabel": "Portfolio URL & Chat UI",
+      "icon": "person",
+      "pos": [40, 250],
+      "size": [150, 60]
+    },
+    {
+      "id": "next_ui",
+      "type": "frontend",
+      "label": "Next.js Client UI",
+      "sublabel": "app/portfolio-chatbot.tsx",
+      "tag": "React 19",
+      "pos": [256, 244],
+      "size": [172, 72]
+    },
+    {
+      "id": "ingest_api",
+      "type": "backend",
+      "label": "Ingest Route",
+      "sublabel": "POST /api/ingest",
+      "pos": [648, 174],
+      "size": [140, 60]
+    },
+    {
+      "id": "crawler",
+      "type": "backend",
+      "label": "SSRF-Safe Crawler",
+      "sublabel": "Cheerio + DNS/IP check",
+      "tag": "robots + sitemap",
+      "pos": [936, 168],
+      "size": [176, 72]
+    },
+    {
+      "id": "target_site",
+      "type": "external",
+      "label": "Public Portfolio Site",
+      "sublabel": "HTML / .md / .txt pages",
+      "pos": [924, 24],
+      "size": [200, 60]
+    },
+    {
+      "id": "splitter",
+      "type": "backend",
+      "label": "Chunk & Ingest",
+      "sublabel": "Recursive splitter 900/150",
+      "pos": [1244, 174],
+      "size": [184, 60]
+    },
+    {
+      "id": "chat_api",
+      "type": "backend",
+      "label": "Chat Route",
+      "sublabel": "POST /api/chat",
+      "pos": [648, 344],
+      "size": [140, 60]
+    },
+    {
+      "id": "retriever",
+      "type": "backend",
+      "label": "LangChain Retriever",
+      "sublabel": "PortfolioSupabaseRetriever",
+      "tag": "top-5 by portfolioId",
+      "pos": [920, 338],
+      "size": [208, 72]
+    },
+    {
+      "id": "ollama",
+      "type": "backend",
+      "label": "Local Ollama",
+      "sublabel": "nomic-embed-text (768d)",
+      "tag": "localhost:11434",
+      "pos": [1252, 530],
+      "size": [168, 72]
+    },
+    {
+      "id": "supabase",
+      "type": "database",
+      "label": "Supabase pgvector",
+      "sublabel": "portfolios + portfolio_chunks",
+      "tag": "RLS + service_role",
+      "pos": [920, 530],
+      "size": [208, 72]
+    },
+    {
+      "id": "llm_provider",
+      "type": "cloud",
+      "label": "Groq / HF Router",
+      "sublabel": "CHAT_PROVIDER env switch",
+      "tag": "First-person RAG",
+      "pos": [634, 530],
+      "size": [168, 72]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "Next.js App Server (Node.js · server-only secrets)",
+      "wraps": ["ingest_api", "crawler", "splitter", "chat_api", "retriever"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser_to_ui",
+      "from": "visitor",
+      "to": "next_ui",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ui_to_ingest",
+      "from": "next_ui",
+      "to": "ingest_api",
+      "label": "POST { url }"
+    },
+    {
+      "id": "ingest_to_crawler",
+      "from": "ingest_api",
+      "to": "crawler",
+      "label": "crawlPortfolioSite"
+    },
+    {
+      "id": "crawler_to_site",
+      "from": "crawler",
+      "to": "target_site",
+      "label": "SSRF-checked GET",
+      "variant": "security"
+    },
+    {
+      "id": "crawler_to_splitter",
+      "from": "crawler",
+      "to": "splitter",
+      "label": "extracted pages"
+    },
+    {
+      "id": "splitter_to_ollama",
+      "from": "splitter",
+      "to": "ollama",
+      "label": "batch /api/embed"
+    },
+    {
+      "id": "splitter_to_supabase",
+      "from": "splitter",
+      "to": "supabase",
+      "label": "replace + insert"
+    },
+    {
+      "id": "ui_to_chat",
+      "from": "next_ui",
+      "to": "chat_api",
+      "label": "POST { portfolioId, question }"
+    },
+    {
+      "id": "chat_to_retriever",
+      "from": "chat_api",
+      "to": "retriever",
+      "label": "invoke(question)"
+    },
+    {
+      "id": "retriever_to_ollama",
+      "from": "retriever",
+      "to": "ollama",
+      "label": "embedQuery"
+    },
+    {
+      "id": "retriever_to_supabase",
+      "from": "retriever",
+      "to": "supabase",
+      "label": "RPC match_portfolio_chunks"
+    },
+    {
+      "id": "chat_to_llm",
+      "from": "chat_api",
+      "to": "llm_provider",
+      "label": "grounded prompt",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Ingestion Pipeline",
+      "items": [
+        "Crawler enforces HTTP(S), DNS/IP SSRF checks, redirect validation, robots.txt, and MAX_CRAWL_PAGES",
+        "Extracts HTML, Markdown (.md), and plain text (.txt), splits into 900-char chunks, and embeds via local Ollama (768d)"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "2-Step Retrieval & Chat",
+      "items": [
+        "PortfolioSupabaseRetriever calls match_portfolio_chunks RPC scoped strictly by portfolioId",
+        "CHAT_PROVIDER switches between ChatGroq and Hugging Face Router (router.huggingface.co/v1) with source URLs"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Boundaries & Limitations",
+      "items": [
+        "SUPABASE_SERVICE_ROLE_KEY, GROQ_API_KEY, and HF_TOKEN stay server-only; RLS blocks anon table access",
+        "Local Ollama embeddings at localhost:11434 are for local dev only and unreachable from Vercel serverless"
+      ]
+    }
+  ]
+}

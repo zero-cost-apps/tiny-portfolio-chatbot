@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/workflow-portfolio-user-guide-20261201-010100/candidate.json",
+    "sha256": "19762695a44edfc7b716e36dd030e2f74cd4477a4384aed05daad214769df50f",
+    "bytes": 4103
+  },
+  "artifact": {
+    "path": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/workflow-portfolio-user-guide-20261201-010100/portfolio-chatbot-user-guide.html",
+    "sha256": "1888e6540a1384bc059a559051d229cb8256f03ea7975cac60c8b576d7574a83",
+    "bytes": 938859
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/workflow-portfolio-user-guide-20261201-010100/portfolio-chatbot-user-guide.finalize.json",
+    "summaryReceipt": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/workflow-portfolio-user-guide-20261201-010100/portfolio-chatbot-user-guide.finalize-summary.json",
+    "browserCheckReceipt": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/workflow-portfolio-user-guide-20261201-010100/portfolio-chatbot-user-guide.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2553,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

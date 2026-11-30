@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "6e2a9409-3edc-4035-8155-31b5d6f3a7d9",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/architecture-portfolio-rag-20261201-010100/candidate.json",
+  "output": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/architecture-portfolio-rag-20261201-010100/portfolio-rag-technical.html",
+  "specification": {
+    "sha256": "4a2fa2d28021571b1e29ad5c6ca0fa728eca3fbe99fd49f144cbe173cb5ef650",
+    "bytes": 5494
+  },
+  "artifact": {
+    "sha256": "0682851991787f3e3df6880acd035c94009b8f875031b1ddda930dca84638f75",
+    "bytes": 954035
+  }
+}

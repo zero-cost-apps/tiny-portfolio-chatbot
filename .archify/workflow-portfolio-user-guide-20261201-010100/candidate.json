@@ -1,0 +1,165 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How the Portfolio AI Chatbot Works",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-portfolio-user-guide-20261201-010100/portfolio-chatbot-user-guide.html",
+    "legend": {
+      "entries": {
+        "external": { "label": "What you do" },
+        "backend": { "label": "Reading your site" },
+        "database": { "label": "Checking saved info" },
+        "frontend": { "label": "Chatbot reply" },
+        "security": { "label": "Safety & honest limits" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "you", "label": "Your Steps" },
+    { "id": "assistant", "label": "Behind the Scenes" },
+    { "id": "limits", "label": "Safety & Fallbacks", "variant": "exception" }
+  ],
+  "mainPath": [
+    "paste_link",
+    "read_pages",
+    "ask_question",
+    "check_notes",
+    "get_reply"
+  ],
+  "nodes": [
+    {
+      "id": "paste_link",
+      "lane": "you",
+      "col": 0,
+      "type": "external",
+      "icon": "person",
+      "label": "Paste Portfolio Link",
+      "sublabel": "Any public website URL"
+    },
+    {
+      "id": "read_pages",
+      "lane": "assistant",
+      "col": 1,
+      "type": "backend",
+      "icon": "briefcase",
+      "label": "Read Public Pages",
+      "sublabel": "Saves text from your site",
+      "tag": "Build chatbot"
+    },
+    {
+      "id": "ask_question",
+      "lane": "you",
+      "col": 2,
+      "type": "external",
+      "icon": "person",
+      "label": "Ask a Question",
+      "sublabel": "Projects, skills, or bio"
+    },
+    {
+      "id": "check_notes",
+      "lane": "assistant",
+      "col": 3,
+      "type": "database",
+      "icon": "calendar",
+      "label": "Search Your Pages",
+      "sublabel": "Finds matching excerpts"
+    },
+    {
+      "id": "get_reply",
+      "lane": "you",
+      "col": 4,
+      "type": "frontend",
+      "icon": "success",
+      "label": "Read Answer & Links",
+      "sublabel": "Written in your voice",
+      "tag": "With sources"
+    },
+    {
+      "id": "blocked_site",
+      "lane": "limits",
+      "col": 1,
+      "type": "security",
+      "icon": "failure",
+      "label": "Link Blocked or Empty",
+      "sublabel": "Shows a clear error"
+    },
+    {
+      "id": "no_answer",
+      "lane": "limits",
+      "col": 3,
+      "type": "security",
+      "icon": "flag",
+      "label": "Not on Your Site",
+      "sublabel": "Says it couldn't find it"
+    }
+  ],
+  "edges": [
+    {
+      "id": "to_read",
+      "from": "paste_link",
+      "to": "read_pages",
+      "label": "Click Build chatbot"
+    },
+    {
+      "id": "to_ask",
+      "from": "read_pages",
+      "to": "ask_question",
+      "label": "Ready to chat"
+    },
+    {
+      "id": "to_search",
+      "from": "ask_question",
+      "to": "check_notes",
+      "label": "Send question"
+    },
+    {
+      "id": "to_reply",
+      "from": "check_notes",
+      "to": "get_reply",
+      "label": "Match found"
+    },
+    {
+      "id": "err_blocked",
+      "from": "read_pages",
+      "to": "blocked_site",
+      "label": "Private or unreadable",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "err_missing",
+      "from": "check_notes",
+      "to": "no_answer",
+      "label": "No matching info",
+      "role": "branch",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "1. Index Your Portfolio",
+      "items": [
+        "Paste your public portfolio link and click Build chatbot",
+        "The app reads public web pages, Markdown, or text files on your site"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "2. Chat in First Person",
+      "items": [
+        "Ask about projects, technologies, or experience",
+        "Every answer is phrased as \"I\" using your site and includes source page links"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "3. No Made-Up Details",
+      "items": [
+        "Private or unsupported links are safely rejected with a clear message",
+        "If your portfolio doesn't mention something, the bot says so instead of guessing"
+      ]
+    }
+  ]
+}

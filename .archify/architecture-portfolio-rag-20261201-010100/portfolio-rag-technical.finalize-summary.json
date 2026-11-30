@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/architecture-portfolio-rag-20261201-010100/candidate.json",
+    "sha256": "10141c2254dacf0ad577f36db027eabcce0f0f542bf33dc3551809e24f8325f2",
+    "bytes": 4982
+  },
+  "artifact": {
+    "path": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/architecture-portfolio-rag-20261201-010100/portfolio-rag-technical.html",
+    "sha256": "dab19da9589109cb21dde371fe79124866f2fde6f4d65ce391919ee2e1f21b0e",
+    "bytes": 954782
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/architecture-portfolio-rag-20261201-010100/portfolio-rag-technical.finalize.json",
+    "summaryReceipt": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/architecture-portfolio-rag-20261201-010100/portfolio-rag-technical.finalize-summary.json",
+    "browserCheckReceipt": "/Users/ankitkumar/Downloads/a-simple-rag/.archify/architecture-portfolio-rag-20261201-010100/portfolio-rag-technical.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 15508,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 3
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "ingest_to_crawler",
+            "from": "ingest_api",
+            "to": "crawler",
+            "label": "crawlPortfolioSite",
+            "collectionIndex": 2,
+            "artifactIndex": 3
+          },
+          "right": {
+            "id": "ui_to_chat",
+            "from": "next_ui",
+            "to": "chat_api",
+            "label": "POST { portfolioId, question }",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "point": [
+            748.5,
+            374
+          ]
+        },
+        {
+          "left": {
+            "id": "crawler_to_site",
+            "from": "crawler",
+            "to": "target_site",
+            "label": "SSRF-checked GET",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "ui_to_chat",
+            "from": "next_ui",
+            "to": "chat_api",
+            "label": "POST { portfolioId, question }",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "point": [
+            748.5,
+            426
+          ]
+        },
+        {
+          "left": {
+            "id": "splitter_to_supabase",
+            "from": "splitter",
+            "to": "supabase",
+            "label": "replace + insert",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "chat_to_llm",
+            "from": "chat_api",
+            "to": "llm_provider",
+            "label": "grounded prompt",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "point": [
+            861.6,
+            634
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "ingest_api → crawler crosses next_ui → chat_api: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "crawler → target_site crosses next_ui → chat_api: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "splitter → supabase crosses chat_api → llm_provider: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}
