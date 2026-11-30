@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PortfolioChatPanel } from "@/app/components/portfolio-chat-panel";
+import { PortfolioToolsPanel } from "@/app/components/portfolio-tools-panel";
 
 interface CrawlFailure {
   url: string;
@@ -23,13 +24,57 @@ interface IngestSummary {
   refreshed: boolean;
 }
 
+interface IngestStatusResponse {
+  busy: boolean;
+  activeCount: number;
+  activeHost: string | null;
+}
+
 export function PortfolioChatbot() {
   const [urlInput, setUrlInput] = useState("");
   const [isIngesting, setIsIngesting] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [ingestQueueBusy, setIngestQueueBusy] = useState(false);
   const [ingestError, setIngestError] = useState<string | null>(null);
   const [ingestResult, setIngestResult] = useState<IngestSummary | null>(null);
   const [copiedBotLink, setCopiedBotLink] = useState(false);
+
+  const checkIngestStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/ingest/status", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as IngestStatusResponse | null;
+      if (data && typeof data.busy === "boolean") {
+        setIngestQueueBusy(data.busy);
+      }
+    } catch {
+      // Ignore transient status polling error
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/ingest/status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: IngestStatusResponse | null) => {
+        if (active && data && typeof data.busy === "boolean") {
+          setIngestQueueBusy(data.busy);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ingestQueueBusy || isIngesting || isRefreshing) return;
+    const interval = setInterval(() => {
+      void checkIngestStatus();
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [ingestQueueBusy, isIngesting, isRefreshing, checkIngestStatus]);
 
   async function runIngest(targetUrl: string, refresh: boolean) {
     setIngestError(null);
@@ -51,6 +96,10 @@ export function PortfolioChatbot() {
         | (IngestSummary & { error?: string })
         | null;
 
+      if (res.status === 409) {
+        setIngestQueueBusy(true);
+      }
+
       if (!res.ok || !data || !data.portfolioId) {
         throw new Error(data?.error || `Failed to index portfolio (${res.status}).`);
       }
@@ -63,11 +112,13 @@ export function PortfolioChatbot() {
     } finally {
       setIsIngesting(false);
       setIsRefreshing(false);
+      void checkIngestStatus();
     }
   }
 
   function handleIngest(e: FormEvent) {
     e.preventDefault();
+    if (ingestQueueBusy) return;
     const trimmed = urlInput.trim();
     if (!trimmed) {
       setIngestError("Please enter a public portfolio URL.");
@@ -77,7 +128,7 @@ export function PortfolioChatbot() {
   }
 
   function handleRefresh() {
-    if (!ingestResult) return;
+    if (!ingestResult || ingestQueueBusy) return;
     const targetUrl = urlInput.trim() || ingestResult.normalizedUrl;
     void runIngest(targetUrl, true);
   }
@@ -94,6 +145,7 @@ export function PortfolioChatbot() {
   }
 
   const busy = isIngesting || isRefreshing;
+  const submitDisabled = busy || ingestQueueBusy;
   const botPath = ingestResult ? `/bots/${ingestResult.portfolioId}` : null;
 
   return (
@@ -105,16 +157,33 @@ export function PortfolioChatbot() {
               Portfolio AI Chatbot
             </h1>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Enter a public portfolio website URL to index its pages and chat in
-              the owner&apos;s first-person voice using only indexed content.
+              Enter a public portfolio website URL to index its pages, embed it
+              anywhere with{" "}
+              <a
+                href="https://ro-bot.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-zinc-400 underline-offset-2"
+              >
+                ro-bot
+              </a>
+              , and chat in the owner&apos;s first-person voice.
             </p>
           </div>
-          <Link
-            href="/docs"
-            className="rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            Docs
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/docs"
+              className="rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Docs
+            </Link>
+            <Link
+              href="/customize"
+              className="rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Customise Bot
+            </Link>
+          </div>
         </header>
 
         {/* Step 1: Portfolio URL ingestion */}
@@ -135,12 +204,26 @@ export function PortfolioChatbot() {
             />
             <button
               type="submit"
-              disabled={busy}
+              disabled={submitDisabled}
               className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
-              {isIngesting ? "Checking / Indexing..." : "Build chatbot"}
+              {isIngesting
+                ? "Checking / Indexing..."
+                : ingestQueueBusy
+                  ? "In queue..."
+                  : "Build chatbot"}
             </button>
           </form>
+
+          {ingestQueueBusy && !busy && (
+            <div
+              role="status"
+              className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              Another website is currently being indexed — you&apos;re in queue.
+              Submitting will unlock automatically as soon as it finishes.
+            </div>
+          )}
 
           {busy && (
             <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
@@ -184,7 +267,7 @@ export function PortfolioChatbot() {
 
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={submitDisabled}
                   onClick={handleRefresh}
                   className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-900 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-800 dark:bg-zinc-900 dark:text-emerald-200 dark:hover:bg-emerald-950"
                 >
@@ -235,6 +318,19 @@ export function PortfolioChatbot() {
           portfolioId={ingestResult?.portfolioId ?? null}
           normalizedHost={ingestResult?.normalizedHost}
         />
+
+        {/* Step 3: Index specific page & embed widget */}
+        {ingestResult && (
+          <PortfolioToolsPanel
+            portfolioId={ingestResult.portfolioId}
+            normalizedHost={ingestResult.normalizedHost}
+            onChunksUpdated={(totalChunks) =>
+              setIngestResult((prev) =>
+                prev ? { ...prev, chunksStored: totalChunks } : prev
+              )
+            }
+          />
+        )}
       </main>
     </div>
   );

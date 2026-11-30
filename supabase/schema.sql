@@ -1,5 +1,5 @@
 -- Portfolio AI Chatbot — Supabase pgvector schema
--- Verified embedding dimension for nomic-embed-text:latest: 768
+-- Verified embedding dimension for nomic-embed-text:latest / @cf/baai/bge-base-en-v1.5: 768
 
 create extension if not exists vector;
 
@@ -9,8 +9,12 @@ create table if not exists public.portfolios (
   normalized_url text not null unique,
   normalized_host text not null,
   crawl_status text not null default 'pending',
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
+
+alter table public.portfolios
+  add column if not exists updated_at timestamptz not null default now();
 
 create table if not exists public.portfolio_chunks (
   id uuid primary key default gen_random_uuid(),
@@ -22,15 +26,27 @@ create table if not exists public.portfolio_chunks (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.unanswered_questions (
+  id uuid primary key default gen_random_uuid(),
+  portfolio_id uuid not null references public.portfolios(id) on delete cascade,
+  question text not null,
+  reason text not null default 'not_found',
+  created_at timestamptz not null default now()
+);
+
 create index if not exists portfolio_chunks_portfolio_id_idx
   on public.portfolio_chunks (portfolio_id);
 
 create index if not exists portfolio_chunks_embedding_hnsw_idx
   on public.portfolio_chunks using hnsw (embedding vector_cosine_ops);
 
+create index if not exists unanswered_questions_portfolio_id_idx
+  on public.unanswered_questions (portfolio_id);
+
 -- Lock down direct client/anon access; server routes use SUPABASE_SERVICE_ROLE_KEY.
 alter table public.portfolios enable row level security;
 alter table public.portfolio_chunks enable row level security;
+alter table public.unanswered_questions enable row level security;
 
 create or replace function public.match_portfolio_chunks(
   p_portfolio_id uuid,

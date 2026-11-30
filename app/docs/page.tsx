@@ -63,10 +63,10 @@ export default function DocsPage() {
         <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-6 space-y-3">
           <h2 className="text-lg font-medium">Good Questions to Try</h2>
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
-            <li>&ldquo;What projects have you worked on?&rdquo;</li>
-            <li>&ldquo;Which technologies and frameworks do you use?&rdquo;</li>
-            <li>&ldquo;Tell me about your work experience.&rdquo;</li>
-            <li>&ldquo;How can someone get in touch with you?&rdquo;</li>
+            <li>&ldquo;Tell me about your work experience and recent roles.&rdquo;</li>
+            <li>&ldquo;Which project are you most proud of, and what was your impact?&rdquo;</li>
+            <li>&ldquo;What is your core tech stack and strongest skills?&rdquo;</li>
+            <li>&ldquo;Are you open to new roles, and how can I contact you?&rdquo;</li>
           </ul>
         </section>
 
@@ -104,7 +104,7 @@ export default function DocsPage() {
 
         <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-6 space-y-3 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
           <h2 className="text-lg font-medium text-zinc-900 dark:text-zinc-100">
-            Accuracy &amp; Updates
+            Accuracy, Specific Pages &amp; Embedding
           </h2>
           <p>
             <strong>No guessing:</strong> The chatbot only answers using text
@@ -123,6 +123,23 @@ export default function DocsPage() {
               /bots/&lt;portfolioId&gt;
             </code>{" "}
             link.
+          </p>
+          <p>
+            <strong>Missed a page?</strong> Use the{" "}
+            <strong>Index a specific page</strong> box to add or update any
+            individual URL on the same domain.
+          </p>
+          <p>
+            <strong>Embed on your website:</strong> Copy the{" "}
+            <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">
+              ro-bot
+            </code>{" "}
+            script snippet shown after indexing and customize{" "}
+            <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">
+              window.roBotConfig
+            </code>{" "}
+            (title, greeting, accent color, position, starter questions) right
+            in your HTML.
           </p>
         </section>
 

@@ -1,6 +1,10 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import {
+  DEFAULT_WIDGET_CONFIG,
+  type WidgetConfig,
+} from "@/lib/widget-config";
 
 interface ChatSource {
   url: string;
@@ -14,26 +18,56 @@ interface ChatMessage {
   sources?: ChatSource[];
 }
 
-const EXAMPLE_QUESTIONS = [
-  "What projects have you worked on?",
-  "Which technologies do you use?",
-  "Tell me about your experience.",
-];
-
 export interface PortfolioChatPanelProps {
   portfolioId: string | null;
   normalizedHost?: string;
+  embedded?: boolean;
+  widgetConfig?: WidgetConfig;
+}
+
+function parseSseBlock(block: string): { event: string; data: string } | null {
+  const lines = block.split(/\r?\n/);
+  let event = "message";
+  const dataLines: string[] = [];
+
+  for (const line of lines) {
+    if (line.startsWith("event:")) {
+      event = line.slice(6).trim();
+    } else if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+
+  if (dataLines.length === 0) return null;
+  return { event, data: dataLines.join("\n") };
 }
 
 export function PortfolioChatPanel({
   portfolioId,
   normalizedHost,
+  embedded = false,
+  widgetConfig,
 }: PortfolioChatPanelProps) {
   const [questionInput, setQuestionInput] = useState("");
   const [isChatting, setIsChatting] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const messageSeqRef = useRef(0);
+
+  const starterQuestions =
+    widgetConfig?.starterQuestions && widgetConfig.starterQuestions.length > 0
+      ? widgetConfig.starterQuestions
+      : DEFAULT_WIDGET_CONFIG.starterQuestions;
+  const headerTitle =
+    widgetConfig?.title ||
+    (embedded ? DEFAULT_WIDGET_CONFIG.title : "Chat");
+  const greetingText = widgetConfig?.greeting || DEFAULT_WIDGET_CONFIG.greeting;
+  const inputPlaceholder =
+    widgetConfig?.placeholder || DEFAULT_WIDGET_CONFIG.placeholder;
+  const accentColor =
+    widgetConfig?.accentColor || (widgetConfig ? DEFAULT_WIDGET_CONFIG.accentColor : undefined);
+  const accentStyle = accentColor ? { backgroundColor: accentColor } : undefined;
 
   function nextMessageId(role: "user" | "assistant"): string {
     messageSeqRef.current += 1;
@@ -49,8 +83,13 @@ export function PortfolioChatPanel({
       role: "user",
       content: trimmed,
     };
+    const assistantId = nextMessageId("assistant");
 
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: assistantId, role: "assistant", content: "", sources: [] },
+    ]);
     setQuestionInput("");
     setChatError(null);
     setIsChatting(true);
@@ -65,22 +104,78 @@ export function PortfolioChatPanel({
         }),
       });
 
-      const data = (await res.json().catch(() => null)) as
-        | { answer?: string; sources?: ChatSource[]; error?: string }
-        | null;
-
-      if (!res.ok || !data?.answer) {
-        throw new Error(data?.error || `Chat request failed (${res.status}).`);
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!res.ok || !contentType.includes("text/event-stream")) {
+        const errPayload = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          errPayload?.error || `Chat request failed (${res.status}).`
+        );
       }
 
-      const assistantMsg: ChatMessage = {
-        id: nextMessageId("assistant"),
-        role: "assistant",
-        content: data.answer,
-        sources: data.sources ?? [],
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
+      if (!res.body) {
+        throw new Error("Streaming response body was empty.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary !== -1) {
+          const rawBlock = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const parsed = parseSseBlock(rawBlock);
+          if (parsed) {
+            const payload = JSON.parse(parsed.data) as {
+              sources?: ChatSource[];
+              token?: string;
+              answer?: string;
+              error?: string;
+            };
+
+            if (parsed.event === "sources" && Array.isArray(payload.sources)) {
+              const incomingSources = payload.sources;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId ? { ...m, sources: incomingSources } : m
+                )
+              );
+            } else if (parsed.event === "token" && typeof payload.token === "string") {
+              const token = payload.token;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? { ...m, content: m.content + token }
+                    : m
+                )
+              );
+            } else if (parsed.event === "done" && typeof payload.answer === "string") {
+              const finalAnswer = payload.answer;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId && !m.content
+                    ? { ...m, content: finalAnswer }
+                    : m
+                )
+              );
+            } else if (parsed.event === "error") {
+              throw new Error(payload.error || "Streaming response failed.");
+            }
+          }
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
     } catch (err) {
+      setMessages((prev) =>
+        prev.filter((m) => !(m.id === assistantId && !m.content))
+      );
       setChatError(
         err instanceof Error ? err.message : "Failed to get a response."
       );
@@ -95,12 +190,37 @@ export function PortfolioChatPanel({
   }
 
   return (
-    <section className="flex flex-col rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-6">
-      <div className="mb-4 flex items-center justify-between gap-2 border-b border-zinc-100 pb-3 dark:border-zinc-800">
-        <h2 className="text-base font-medium">Chat</h2>
+    <section
+      className={
+        embedded
+          ? "flex h-screen flex-col bg-white p-4 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+          : "flex flex-col rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-6"
+      }
+    >
+      <div className="mb-3 flex items-center justify-between gap-2 border-b border-zinc-100 pb-3 dark:border-zinc-800">
+        <div className="flex items-center gap-2 min-w-0">
+          {widgetConfig?.avatarUrl && failedAvatarUrl !== widgetConfig.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={widgetConfig.avatarUrl}
+              alt={headerTitle}
+              onError={() => setFailedAvatarUrl(widgetConfig.avatarUrl ?? null)}
+              className="h-7 w-7 shrink-0 rounded-full object-cover border border-zinc-200 dark:border-zinc-700"
+            />
+          ) : (
+            accentColor && (
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={accentStyle}
+                aria-hidden="true"
+              />
+            )
+          )}
+          <h2 className="truncate text-base font-medium">{headerTitle}</h2>
+        </div>
         {portfolioId && normalizedHost ? (
           <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-            Active: {normalizedHost}
+            {embedded ? normalizedHost : `Active: ${normalizedHost}`}
           </span>
         ) : (
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -116,20 +236,26 @@ export function PortfolioChatPanel({
         </div>
       ) : (
         <>
-          <div className="flex min-h-[240px] max-h-[460px] flex-col gap-4 overflow-y-auto pr-1">
+          <div
+            className={
+              embedded
+                ? "flex flex-1 flex-col gap-3 overflow-y-auto pr-1"
+                : "flex min-h-[240px] max-h-[460px] flex-col gap-4 overflow-y-auto pr-1"
+            }
+          >
             {messages.length === 0 ? (
-              <div className="space-y-3 py-4">
+              <div className="space-y-3 py-3">
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                  Portfolio ready. Ask a question or try one of these:
+                  {greetingText}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {EXAMPLE_QUESTIONS.map((q) => (
+                  {starterQuestions.map((q) => (
                     <button
                       key={q}
                       type="button"
                       disabled={isChatting}
                       onClick={() => void sendQuestion(q)}
-                      className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                      className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-left text-xs text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
                     >
                       {q}
                     </button>
@@ -145,13 +271,14 @@ export function PortfolioChatPanel({
                   }`}
                 >
                   <div
+                    style={msg.role === "user" ? accentStyle : undefined}
                     className={`max-w-[85%] rounded-xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
                       msg.role === "user"
                         ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
                         : "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
                     }`}
                   >
-                    {msg.content}
+                    {msg.content || (isChatting ? "Thinking..." : "")}
                   </div>
                   {msg.role === "assistant" &&
                     msg.sources &&
@@ -164,7 +291,7 @@ export function PortfolioChatPanel({
                             href={src.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="max-w-[260px] truncate rounded bg-zinc-100 px-2 py-0.5 text-zinc-700 underline decoration-zinc-400 underline-offset-2 hover:text-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:text-white"
+                            className="max-w-[240px] truncate rounded bg-zinc-100 px-2 py-0.5 text-zinc-700 underline decoration-zinc-400 underline-offset-2 hover:text-zinc-950 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:text-white"
                             title={src.url}
                           >
                             {src.title || src.url}
@@ -174,12 +301,6 @@ export function PortfolioChatPanel({
                     )}
                 </div>
               ))
-            )}
-
-            {isChatting && (
-              <div className="self-start rounded-xl bg-zinc-100 px-4 py-2.5 text-sm text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                Thinking...
-              </div>
             )}
           </div>
 
@@ -194,7 +315,7 @@ export function PortfolioChatPanel({
 
           <form
             onSubmit={handleChatSubmit}
-            className="mt-4 flex flex-col gap-2.5 border-t border-zinc-100 pt-4 sm:flex-row dark:border-zinc-800"
+            className="mt-3 flex flex-col gap-2 border-t border-zinc-100 pt-3 sm:flex-row dark:border-zinc-800"
           >
             <label htmlFor="chat-question" className="sr-only">
               Ask a question about this portfolio
@@ -202,22 +323,37 @@ export function PortfolioChatPanel({
             <input
               id="chat-question"
               type="text"
-              placeholder="Ask about projects, skills, or experience..."
+              placeholder={inputPlaceholder}
               value={questionInput}
               onChange={(e) => setQuestionInput(e.target.value)}
               disabled={isChatting}
-              className="flex-1 rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-400"
+              className="flex-1 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-zinc-400"
             />
             <button
               type="submit"
               disabled={isChatting || !questionInput.trim()}
-              className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+              style={accentStyle}
+              className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
             >
               Send
             </button>
           </form>
         </>
       )}
+
+      <div className="mt-2.5 flex items-center justify-center border-t border-zinc-100 pt-2 text-[11px] text-zinc-400 dark:border-zinc-800 dark:text-zinc-500">
+        <span>
+          Built with{" "}
+          <a
+            href="https://ro-bot.in"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-zinc-600 underline decoration-zinc-300 underline-offset-2 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+          >
+            ro-bot
+          </a>
+        </span>
+      </div>
     </section>
   );
 }

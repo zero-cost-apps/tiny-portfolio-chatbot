@@ -11,6 +11,18 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const UNANSWERED_PATTERNS = [
+  /couldn't find/i,
+  /could not find/i,
+  /do not have (that |enough )?information/i,
+  /don't have (that |enough )?information/i,
+  /not mentioned in my portfolio/i,
+  /doesn't mention/i,
+  /does not mention/i,
+  /no information (about|on|regarding) that/i,
+  /not in my (indexed )?portfolio/i,
+];
+
 export interface ChatSource {
   url: string;
   title: string;
@@ -41,6 +53,47 @@ function classifyChatErrorStatus(message: string): number {
     return 502;
   }
   return 500;
+}
+
+function isAnswerUnanswered(answer: string): boolean {
+  return UNANSWERED_PATTERNS.some((pattern) => pattern.test(answer));
+}
+
+async function recordUnansweredQuestion(
+  portfolioId: string,
+  question: string,
+  reason: "no_chunks_retrieved" | "not_found_in_context"
+): Promise<void> {
+  try {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from("unanswered_questions").insert({
+      portfolio_id: portfolioId,
+      question,
+      reason,
+    });
+    if (error) {
+      console.warn("[api/chat] Could not save unanswered question", {
+        portfolioId,
+        error: error.message,
+      });
+    } else {
+      console.info("[api/chat] Recorded unanswered question", {
+        portfolioId,
+        reason,
+      });
+    }
+  } catch (err) {
+    console.warn("[api/chat] Failed to record unanswered question", {
+      portfolioId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+function encodeSseEvent(event: string, data: unknown): Uint8Array {
+  return new TextEncoder().encode(
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+  );
 }
 
 export async function POST(request: Request) {
@@ -134,23 +187,38 @@ export async function POST(request: Request) {
 
     const docs = await retriever.invoke(trimmedQuestion);
     if (docs.length === 0) {
-      console.info("[api/chat] No matching chunks", {
-        portfolioId: trimmedPortfolioId,
-        durationMs: Date.now() - startedAt,
+      const fallbackAnswer =
+        "I couldn't find any relevant information in my indexed portfolio to answer that.";
+      await recordUnansweredQuestion(
+        trimmedPortfolioId,
+        trimmedQuestion,
+        "no_chunks_retrieved"
+      );
+
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encodeSseEvent("sources", { sources: [] }));
+          controller.enqueue(
+            encodeSseEvent("token", { token: fallbackAnswer })
+          );
+          controller.enqueue(
+            encodeSseEvent("done", {
+              answer: fallbackAnswer,
+              unanswered: true,
+            })
+          );
+          controller.close();
+        },
       });
-      return NextResponse.json({
-        answer:
-          "I couldn't find any relevant information in my indexed portfolio to answer that.",
-        sources: [],
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+        },
       });
     }
-
-    const { provider, modelName, model } = createChatModel();
-    const chain = portfolioChatPrompt.pipe(model).pipe(new StringOutputParser());
-    const answer = await chain.invoke({
-      context: formatRetrievedContext(docs),
-      question: trimmedQuestion,
-    });
 
     const seenUrls = new Set<string>();
     const sources: ChatSource[] = [];
@@ -166,23 +234,76 @@ export async function POST(request: Request) {
       }
     }
 
-    console.info("[api/chat] Completed", {
-      portfolioId: trimmedPortfolioId,
-      provider,
-      model: modelName,
-      retrievedChunks: docs.length,
-      sources: sources.length,
-      durationMs: Date.now() - startedAt,
+    const { provider, modelName, model } = createChatModel();
+    const chain = portfolioChatPrompt.pipe(model).pipe(new StringOutputParser());
+    const llmStream = await chain.stream({
+      context: formatRetrievedContext(docs),
+      question: trimmedQuestion,
     });
 
-    return NextResponse.json({
-      answer: answer.trim(),
-      sources,
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let fullAnswer = "";
+        try {
+          controller.enqueue(encodeSseEvent("sources", { sources }));
+          for await (const chunk of llmStream) {
+            if (!chunk) continue;
+            fullAnswer += chunk;
+            controller.enqueue(encodeSseEvent("token", { token: chunk }));
+          }
+
+          const finalAnswer = fullAnswer.trim();
+          const unanswered = isAnswerUnanswered(finalAnswer);
+          if (unanswered) {
+            await recordUnansweredQuestion(
+              trimmedPortfolioId,
+              trimmedQuestion,
+              "not_found_in_context"
+            );
+          }
+
+          console.info("[api/chat] Completed stream", {
+            portfolioId: trimmedPortfolioId,
+            provider,
+            model: modelName,
+            retrievedChunks: docs.length,
+            sources: sources.length,
+            unanswered,
+            durationMs: Date.now() - startedAt,
+          });
+
+          controller.enqueue(
+            encodeSseEvent("done", {
+              answer: finalAnswer,
+              unanswered,
+            })
+          );
+          controller.close();
+        } catch (err) {
+          const rawMessage =
+            err instanceof Error ? err.message : "Failed to stream answer.";
+          const safeMessage = rawMessage.slice(0, 400);
+          console.error("[api/chat] Stream failed", {
+            portfolioId: trimmedPortfolioId,
+            durationMs: Date.now() - startedAt,
+            error: safeMessage,
+          });
+          controller.enqueue(encodeSseEvent("error", { error: safeMessage }));
+          controller.close();
+        }
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+      },
     });
   } catch (err) {
     const rawMessage =
       err instanceof Error ? err.message : "Failed to generate an answer.";
-    // Avoid echoing unexpected third-party payloads that might contain request headers
     const safeMessage = rawMessage.slice(0, 400);
     const status = classifyChatErrorStatus(safeMessage);
     console.error("[api/chat] Failed", {

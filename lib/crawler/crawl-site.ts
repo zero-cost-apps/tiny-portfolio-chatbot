@@ -624,3 +624,63 @@ export async function crawlPortfolioSite(submittedUrl: string): Promise<CrawlRes
     failures,
   };
 }
+
+export async function crawlSinglePage(
+  rawPageUrl: string,
+  expectedHost: string
+): Promise<ExtractedPage> {
+  const normalized = normalizePageUrl(rawPageUrl.trim());
+  if (!normalized) {
+    throw new Error("Please enter a valid http:// or https:// page URL.");
+  }
+
+  const parsed = await assertPublicUrl(normalized);
+  if (!isSameDomainOrWwwAlias(parsed.host, expectedHost)) {
+    throw new Error(
+      `Page URL host (${parsed.host}) must match this portfolio's domain (${expectedHost}).`
+    );
+  }
+
+  console.info("[crawler] Fetching single page", {
+    url: parsed.toString(),
+    expectedHost,
+  });
+
+  const res = await safeFetchText(parsed.toString(), {
+    allowedHost: expectedHost,
+    allowWwwRedirect: true,
+    maxBytes: MAX_HTML_BYTES,
+    acceptHeader:
+      "text/html,application/xhtml+xml,text/markdown,text/plain;q=0.9,*/*;q=0.8",
+  });
+
+  if (res.status >= 400) {
+    throw new Error(`Page URL returned HTTP ${res.status}.`);
+  }
+
+  if (!isSupportedContentType(res.contentType, res.finalUrl)) {
+    throw new Error(
+      `Unsupported content type (${res.contentType || "unknown"}); expected HTML, Markdown, or plain text.`
+    );
+  }
+
+  const resolvedUrl = normalizePageUrl(res.finalUrl) ?? parsed.toString();
+  const resolvedHost = new URL(resolvedUrl).host;
+  const extracted = extractResponseContent(
+    res.text,
+    res.contentType,
+    resolvedUrl,
+    resolvedHost
+  );
+
+  if (extracted.text.length === 0) {
+    throw new Error("No readable text found on that page.");
+  }
+
+  console.info("[crawler] Single page extracted", {
+    url: resolvedUrl,
+    textLength: extracted.text.length,
+  });
+
+  return extracted;
+}

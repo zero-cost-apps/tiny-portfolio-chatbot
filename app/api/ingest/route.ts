@@ -3,6 +3,9 @@ import { ingestPortfolio } from "@/lib/rag/ingest";
 
 function classifyErrorStatus(message: string): number {
   const lower = message.toLowerCase();
+  if (lower.includes("currently being indexed") || lower.includes("in queue")) {
+    return 409;
+  }
   if (lower.includes("429") || lower.includes("rate limit")) {
     return 429;
   }

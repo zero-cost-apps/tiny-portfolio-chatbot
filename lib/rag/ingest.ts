@@ -4,6 +4,7 @@ import { createEmbeddingsClient } from "@/lib/ai/embeddings";
 import {
   assertPublicUrl,
   crawlPortfolioSite,
+  crawlSinglePage,
   type CrawlFailure,
 } from "@/lib/crawler/crawl-site";
 import { normalizePageUrl } from "@/lib/crawler/extract-content";
@@ -12,6 +13,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 const CHUNK_SIZE = 900;
 const CHUNK_OVERLAP = 150;
 const INSERT_BATCH_SIZE = 50;
+const STALE_INDEXING_MS = 10 * 60 * 1000;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,6 +29,20 @@ export interface IngestSummary {
   failures: CrawlFailure[];
   alreadyIndexed: boolean;
   refreshed: boolean;
+}
+
+export interface PageIngestSummary {
+  portfolioId: string;
+  pageUrl: string;
+  pageTitle: string;
+  chunksAdded: number;
+  totalChunks: number;
+}
+
+export interface IngestStatus {
+  busy: boolean;
+  activeCount: number;
+  activeHost: string | null;
 }
 
 export interface PortfolioInfo {
@@ -102,6 +118,30 @@ async function findExistingPortfolio(
   return rows.find((row) => row.crawl_status === "indexed") ?? rows[0] ?? null;
 }
 
+export async function getIngestStatus(): Promise<IngestStatus> {
+  const supabase = getSupabaseAdmin();
+  const cutoffIso = new Date(Date.now() - STALE_INDEXING_MS).toISOString();
+
+  const { data, error } = await supabase
+    .from("portfolios")
+    .select("normalized_host")
+    .eq("crawl_status", "indexing")
+    .gte("updated_at", cutoffIso)
+    .order("updated_at", { ascending: false })
+    .limit(5);
+
+  if (error) {
+    throw new Error(`Failed to check ingestion status: ${error.message}`);
+  }
+
+  const rows = (data ?? []) as Array<{ normalized_host: string }>;
+  return {
+    busy: rows.length > 0,
+    activeCount: rows.length,
+    activeHost: rows[0]?.normalized_host ?? null,
+  };
+}
+
 export async function getPortfolioById(
   portfolioId: string
 ): Promise<PortfolioInfo | null> {
@@ -140,13 +180,88 @@ export async function getPortfolioById(
   };
 }
 
+async function splitAndEmbedPages(
+  pages: Array<{ sourceUrl: string; canonicalUrl: string; title: string; text: string }>,
+  portfolioId: string,
+  fallbackUrl: string
+) {
+  const embeddings = createEmbeddingsClient();
+  const splitter = new RecursiveCharacterTextSplitter({
+    chunkSize: CHUNK_SIZE,
+    chunkOverlap: CHUNK_OVERLAP,
+  });
+
+  const rawDocs = pages.map(
+    (page) =>
+      new Document({
+        pageContent: page.text,
+        metadata: {
+          source: page.canonicalUrl || page.sourceUrl,
+          title: page.title,
+          portfolioId,
+        },
+      })
+  );
+
+  const splitDocs = (await splitter.splitDocuments(rawDocs)).filter(
+    (doc) => doc.pageContent.trim().length > 0
+  );
+
+  if (splitDocs.length === 0) {
+    throw new Error(
+      "No non-empty text chunks were produced from the crawled pages."
+    );
+  }
+
+  console.info("[ingest] Split pages into chunks", {
+    portfolioId,
+    pages: pages.length,
+    chunks: splitDocs.length,
+  });
+
+  const vectors = await embeddings.embedDocuments(
+    splitDocs.map((doc) => doc.pageContent)
+  );
+
+  return splitDocs.map((doc, idx) => ({
+    portfolio_id: portfolioId,
+    source_url: String(doc.metadata.source ?? fallbackUrl),
+    page_title: String(doc.metadata.title ?? ""),
+    chunk_text: doc.pageContent,
+    embedding: vectors[idx],
+  }));
+}
+
+async function insertChunkRows(
+  rows: Array<{
+    portfolio_id: string;
+    source_url: string;
+    page_title: string;
+    chunk_text: string;
+    embedding: number[];
+  }>
+) {
+  const supabase = getSupabaseAdmin();
+  for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
+    const batch = rows.slice(i, i + INSERT_BATCH_SIZE);
+    const { error: insertError } = await supabase
+      .from("portfolio_chunks")
+      .insert(batch);
+
+    if (insertError) {
+      throw new Error(
+        `Failed to insert chunks into Supabase: ${insertError.message}`
+      );
+    }
+  }
+}
+
 export async function ingestPortfolio(
   url: string,
   options: { refresh?: boolean } = {}
 ): Promise<IngestSummary> {
   const refresh = options.refresh === true;
   const supabase = getSupabaseAdmin();
-  const embeddings = createEmbeddingsClient();
 
   const normalizedInput = normalizePageUrl(url.trim());
   if (!normalizedInput) {
@@ -179,21 +294,23 @@ export async function ingestPortfolio(
     }
   }
 
-  const crawl = await crawlPortfolioSite(url);
-  if (crawl.pages.length === 0) {
+  const status = await getIngestStatus();
+  if (status.busy) {
     throw new Error(
-      "Could not extract any readable text from the submitted portfolio URL."
+      "Another website is currently being indexed. You are in queue — please wait a moment and try again."
     );
   }
 
+  const nowIso = new Date().toISOString();
   let portfolioId: string;
+
   if (existing) {
     const { data: updatedRow, error: updateError } = await supabase
       .from("portfolios")
       .update({
-        submitted_url: crawl.submittedUrl,
-        normalized_host: crawl.normalizedHost,
+        submitted_url: url.trim(),
         crawl_status: "indexing",
+        updated_at: nowIso,
       })
       .eq("id", existing.id)
       .select("id")
@@ -214,10 +331,11 @@ export async function ingestPortfolio(
       .from("portfolios")
       .upsert(
         {
-          submitted_url: crawl.submittedUrl,
-          normalized_url: crawl.normalizedSeedUrl,
-          normalized_host: crawl.normalizedHost,
+          submitted_url: url.trim(),
+          normalized_url: normalizedInput,
+          normalized_host: new URL(normalizedInput).host,
           crawl_status: "indexing",
+          updated_at: nowIso,
         },
         { onConflict: "normalized_url" }
       )
@@ -236,44 +354,19 @@ export async function ingestPortfolio(
   }
 
   try {
-    const splitter = new RecursiveCharacterTextSplitter({
-      chunkSize: CHUNK_SIZE,
-      chunkOverlap: CHUNK_OVERLAP,
-    });
-
-    const rawDocs = crawl.pages.map(
-      (page) =>
-        new Document({
-          pageContent: page.text,
-          metadata: {
-            source: page.canonicalUrl || page.sourceUrl,
-            title: page.title,
-            portfolioId,
-          },
-        })
-    );
-
-    const splitDocs = (await splitter.splitDocuments(rawDocs)).filter(
-      (doc) => doc.pageContent.trim().length > 0
-    );
-
-    if (splitDocs.length === 0) {
+    const crawl = await crawlPortfolioSite(url);
+    if (crawl.pages.length === 0) {
       throw new Error(
-        "No non-empty text chunks were produced from the crawled pages."
+        "Could not extract any readable text from the submitted portfolio URL."
       );
     }
 
-    console.info("[ingest] Split pages into chunks", {
+    const rows = await splitAndEmbedPages(
+      crawl.pages,
       portfolioId,
-      pages: crawl.pages.length,
-      chunks: splitDocs.length,
-    });
-
-    const vectors = await embeddings.embedDocuments(
-      splitDocs.map((doc) => doc.pageContent)
+      crawl.normalizedSeedUrl
     );
 
-    // Replace previous chunks deterministically when indexing/refreshing
     const { error: deleteError } = await supabase
       .from("portfolio_chunks")
       .delete()
@@ -285,26 +378,7 @@ export async function ingestPortfolio(
       );
     }
 
-    const rows = splitDocs.map((doc, idx) => ({
-      portfolio_id: portfolioId,
-      source_url: String(doc.metadata.source ?? crawl.normalizedSeedUrl),
-      page_title: String(doc.metadata.title ?? ""),
-      chunk_text: doc.pageContent,
-      embedding: vectors[idx],
-    }));
-
-    for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
-      const batch = rows.slice(i, i + INSERT_BATCH_SIZE);
-      const { error: insertError } = await supabase
-        .from("portfolio_chunks")
-        .insert(batch);
-
-      if (insertError) {
-        throw new Error(
-          `Failed to insert chunks into Supabase: ${insertError.message}`
-        );
-      }
-    }
+    await insertChunkRows(rows);
 
     console.info("[ingest] Stored chunks in Supabase", {
       portfolioId,
@@ -313,7 +387,11 @@ export async function ingestPortfolio(
 
     const { error: statusError } = await supabase
       .from("portfolios")
-      .update({ crawl_status: "indexed" })
+      .update({
+        normalized_host: crawl.normalizedHost,
+        crawl_status: "indexed",
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", portfolioId);
 
     if (statusError) {
@@ -338,8 +416,68 @@ export async function ingestPortfolio(
   } catch (err) {
     await supabase
       .from("portfolios")
-      .update({ crawl_status: "failed" })
+      .update({
+        crawl_status: existing?.crawl_status === "indexed" ? "indexed" : "failed",
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", portfolioId);
     throw err;
   }
+}
+
+export async function ingestSinglePage(
+  portfolioId: string,
+  pageUrl: string
+): Promise<PageIngestSummary> {
+  const portfolio = await getPortfolioById(portfolioId);
+  if (!portfolio) {
+    throw new Error("Portfolio not found. Please index a portfolio URL first.");
+  }
+
+  const page = await crawlSinglePage(pageUrl, portfolio.normalizedHost);
+  const rows = await splitAndEmbedPages([page], portfolio.portfolioId, page.sourceUrl);
+  const targetSourceUrl = page.canonicalUrl || page.sourceUrl;
+
+  const supabase = getSupabaseAdmin();
+  const urlsToReplace = Array.from(
+    new Set([page.sourceUrl, targetSourceUrl].filter(Boolean))
+  );
+
+  const { error: deleteError } = await supabase
+    .from("portfolio_chunks")
+    .delete()
+    .eq("portfolio_id", portfolio.portfolioId)
+    .in("source_url", urlsToReplace);
+
+  if (deleteError) {
+    throw new Error(
+      `Failed to replace existing chunks for this page: ${deleteError.message}`
+    );
+  }
+
+  await insertChunkRows(rows);
+
+  await supabase
+    .from("portfolios")
+    .update({
+      crawl_status: "indexed",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", portfolio.portfolioId);
+
+  const totalChunks = await countPortfolioChunks(portfolio.portfolioId);
+  console.info("[ingest/page] Indexed specific page", {
+    portfolioId: portfolio.portfolioId,
+    pageUrl: targetSourceUrl,
+    chunksAdded: rows.length,
+    totalChunks,
+  });
+
+  return {
+    portfolioId: portfolio.portfolioId,
+    pageUrl: targetSourceUrl,
+    pageTitle: page.title,
+    chunksAdded: rows.length,
+    totalChunks,
+  };
 }

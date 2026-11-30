@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PortfolioChatPanel } from "@/app/components/portfolio-chat-panel";
+import { PortfolioToolsPanel } from "@/app/components/portfolio-tools-panel";
+import { DEFAULT_WIDGET_CONFIG } from "@/lib/widget-config";
 
 export interface BotPortfolioViewData {
   portfolioId: string;
@@ -92,7 +94,7 @@ export function BotChatView({
               first-person voice.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/"
               className="rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -171,6 +173,15 @@ export function BotChatView({
         <PortfolioChatPanel
           portfolioId={portfolio.portfolioId}
           normalizedHost={portfolio.normalizedHost}
+          widgetConfig={DEFAULT_WIDGET_CONFIG}
+        />
+
+        <PortfolioToolsPanel
+          portfolioId={portfolio.portfolioId}
+          normalizedHost={portfolio.normalizedHost}
+          onChunksUpdated={(totalChunks) =>
+            setPortfolio((prev) => ({ ...prev, chunksStored: totalChunks }))
+          }
         />
       </main>
     </div>
