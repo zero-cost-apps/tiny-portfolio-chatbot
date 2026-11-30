@@ -22,7 +22,7 @@ function EmbedUnavailable({ message }: { message: string }) {
       <div className="text-center text-[11px] text-zinc-400 dark:text-zinc-500">
         Built with{" "}
         <a
-          href="https://bots-everywhere.vercel.app"
+          href="https://bots-everywhere.vercel.app/home"
           target="_blank"
           rel="noopener noreferrer"
           className="font-medium text-zinc-600 underline underline-offset-2 hover:text-zinc-900 dark:text-zinc-300"

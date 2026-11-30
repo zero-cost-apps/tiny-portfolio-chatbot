@@ -428,7 +428,7 @@ export function PortfolioChatPanel({
         <span>
           Built with{" "}
           <a
-            href="https://bots-everywhere.vercel.app"
+            href="https://bots-everywhere.vercel.app/home"
             target="_blank"
             rel="noopener noreferrer"
             className="font-medium text-zinc-600 underline decoration-zinc-300 underline-offset-2 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
