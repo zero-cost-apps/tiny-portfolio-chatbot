@@ -171,7 +171,7 @@ function isBlockedHostname(hostname: string): boolean {
   return false;
 }
 
-async function assertPublicUrl(rawUrl: string): Promise<URL> {
+export async function assertPublicUrl(rawUrl: string): Promise<URL> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);

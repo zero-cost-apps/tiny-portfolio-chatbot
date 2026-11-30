@@ -54,6 +54,10 @@ export async function POST(request: Request) {
     typeof body === "object" && body !== null && "url" in body
       ? (body as { url?: unknown }).url
       : undefined;
+  const refresh =
+    typeof body === "object" && body !== null && "refresh" in body
+      ? (body as { refresh?: unknown }).refresh === true
+      : false;
 
   if (typeof rawUrl !== "string" || !rawUrl.trim()) {
     return NextResponse.json(
@@ -71,13 +75,15 @@ export async function POST(request: Request) {
 
   const targetUrl = rawUrl.trim();
   const startedAt = Date.now();
-  console.info("[api/ingest] POST request", { url: targetUrl });
+  console.info("[api/ingest] POST request", { url: targetUrl, refresh });
 
   try {
-    const summary = await ingestPortfolio(targetUrl);
+    const summary = await ingestPortfolio(targetUrl, { refresh });
     console.info("[api/ingest] Completed", {
       portfolioId: summary.portfolioId,
       host: summary.normalizedHost,
+      alreadyIndexed: summary.alreadyIndexed,
+      refreshed: summary.refreshed,
       pagesSucceeded: summary.pagesSucceeded,
       chunksStored: summary.chunksStored,
       failures: summary.failures.length,
