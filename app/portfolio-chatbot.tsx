@@ -153,9 +153,12 @@ export function PortfolioChatbot() {
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              Portfolio AI Chatbot
-            </h1>
+            <div className="flex items-center gap-2">
+              <img src="/android-chrome-192x192.png" className="h-12 w-12" alt="bots everywhere logo" />
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                Portfolio AI Chatbot
+              </h1>
+            </div>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               Enter a public portfolio website URL to index its pages, embed it
               anywhere with{" "}
@@ -332,6 +335,6 @@ export function PortfolioChatbot() {
           />
         )}
       </main>
-    </div>
+    </div >
   );
 }
