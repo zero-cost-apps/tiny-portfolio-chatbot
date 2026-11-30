@@ -5,8 +5,12 @@ import { getPortfolioById } from "@/lib/rag/ingest";
 import { parseWidgetSearchParams } from "@/lib/widget-config";
 
 export const metadata: Metadata = {
-  title: "ro-bot Chat Widget",
+  title: "Embed Chat Widget",
   description: "Embeddable portfolio AI chatbot.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 function EmbedUnavailable({ message }: { message: string }) {

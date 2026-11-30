@@ -5,8 +5,12 @@ import { BotChatView } from "@/app/bots/[portfolioId]/bot-chat-view";
 import { getPortfolioById } from "@/lib/rag/ingest";
 
 export const metadata: Metadata = {
-  title: "Portfolio Bot — Portfolio AI Chatbot",
+  title: "Portfolio Bot",
   description: "Chat directly with an indexed portfolio website.",
+  robots: {
+    index: false,
+    follow: true,
+  },
 };
 
 function BotNotReady({

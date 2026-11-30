@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { SITE_URL } from "@/lib/site";
 import { DEFAULT_WIDGET_CONFIG } from "@/lib/widget-config";
 
 interface PortfolioToolsPanelProps {
@@ -25,7 +26,7 @@ export function PortfolioToolsPanel({
   const origin = useSyncExternalStore(
     subscribeNoop,
     () => window.location.origin,
-    () => "https://your-app-domain.com"
+    () => SITE_URL
   );
   const [copiedEmbed, setCopiedEmbed] = useState(false);
 

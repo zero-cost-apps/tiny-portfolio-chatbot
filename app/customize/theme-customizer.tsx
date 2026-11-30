@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
+import { SITE_URL } from "@/lib/site";
 import {
   DEFAULT_WIDGET_CONFIG,
   sanitizeHexColor,
@@ -110,7 +111,7 @@ export function ThemeCustomizer() {
   const origin = useSyncExternalStore(
     subscribeNoop,
     () => window.location.origin,
-    () => "https://your-app-domain.com"
+    () => SITE_URL
   );
 
   const safeAccent = sanitizeHexColor(config.accentColor) ?? "#18181b";

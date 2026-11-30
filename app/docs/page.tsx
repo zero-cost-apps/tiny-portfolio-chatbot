@@ -2,9 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "How It Works — Portfolio AI Chatbot",
+  title: "Documentation",
   description:
-    "Simple guide to indexing a public portfolio website and chatting with the Portfolio AI Chatbot.",
+    "Step-by-step guide to indexing a public portfolio website, chatting with source citations, and embedding the ro-bot widget.",
+  alternates: {
+    canonical: "/docs",
+  },
+  openGraph: {
+    title: "Documentation | ro-bot",
+    description:
+      "Learn how to index your public portfolio website and embed the ro-bot AI chatbot in minutes.",
+    url: "/docs",
+  },
 };
 
 export default function DocsPage() {
