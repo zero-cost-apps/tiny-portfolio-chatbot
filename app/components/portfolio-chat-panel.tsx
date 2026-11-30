@@ -266,21 +266,19 @@ export function PortfolioChatPanel({
               messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`flex flex-col gap-1.5 ${
-                    msg.role === "user" ? "items-end" : "items-start"
-                  }`}
+                  className={`flex flex-col gap-1.5 ${msg.role === "user" ? "items-end" : "items-start"
+                    }`}
                 >
                   <div
                     style={msg.role === "user" ? accentStyle : undefined}
-                    className={`max-w-[85%] rounded-xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
-                      msg.role === "user"
+                    className={`max-w-[85%] rounded-xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${msg.role === "user"
                         ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
                         : "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
-                    }`}
+                      }`}
                   >
                     {msg.content || (isChatting ? "Thinking..." : "")}
                   </div>
-                  {msg.role === "assistant" &&
+                  {/* {msg.role === "assistant" &&
                     msg.sources &&
                     msg.sources.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -298,7 +296,7 @@ export function PortfolioChatPanel({
                           </a>
                         ))}
                       </div>
-                    )}
+                    )} */}
                 </div>
               ))
             )}
