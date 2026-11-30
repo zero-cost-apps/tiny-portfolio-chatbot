@@ -1,4 +1,5 @@
 export type ChatProvider = "groq" | "huggingface";
+export type EmbeddingProvider = "ollama" | "cloudflare";
 
 const PLACEHOLDER_PATTERN = /your[_-]?project|your[_-]?key|placeholder|example/i;
 
@@ -45,6 +46,23 @@ export function getSupabaseConfig(): { url: string; serviceRoleKey: string } {
   return { url: parsed.origin, serviceRoleKey };
 }
 
+export function getEmbeddingProvider(): EmbeddingProvider {
+  const raw = readEnv("EMBEDDING_PROVIDER").toLowerCase();
+  if (raw === "ollama") {
+    return "ollama";
+  }
+  if (raw === "cloudflare" || raw === "cf") {
+    return "cloudflare";
+  }
+  if (raw) {
+    throw new Error(
+      `Unsupported EMBEDDING_PROVIDER "${raw}". Supported values are "ollama" and "cloudflare".`
+    );
+  }
+  // Use Ollama on localhost by default, and Cloudflare on Vercel deployments.
+  return process.env.VERCEL === "1" ? "cloudflare" : "ollama";
+}
+
 export function getOllamaConfig(): { baseUrl: string; embedModel: string } {
   const baseUrl = readEnv("OLLAMA_BASE_URL") || "http://localhost:11434";
   const embedModel = readEnv("OLLAMA_EMBED_MODEL") || "nomic-embed-text:latest";
@@ -52,6 +70,29 @@ export function getOllamaConfig(): { baseUrl: string; embedModel: string } {
     baseUrl: baseUrl.replace(/\/+$/, ""),
     embedModel,
   };
+}
+
+export function getCloudflareEmbeddingConfig(): {
+  accountId: string;
+  apiToken: string;
+  model: string;
+} {
+  const accountId = assertConfigured(
+    "CLOUDFLARE_ACCOUNT_ID",
+    readEnv("CLOUDFLARE_ACCOUNT_ID")
+  );
+  const apiToken = assertConfigured(
+    "CLOUDFLARE_API_TOKEN",
+    readEnv("CLOUDFLARE_API_TOKEN")
+  );
+  const model =
+    readEnv("CLOUDFLARE_EMBED_MODEL") || "@cf/baai/bge-base-en-v1.5";
+  if (!/^@(?:cf|hf)\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(model)) {
+    throw new Error(
+      `Invalid CLOUDFLARE_EMBED_MODEL "${model}". Expected a Workers AI model ID like "@cf/baai/bge-base-en-v1.5".`
+    );
+  }
+  return { accountId, apiToken, model };
 }
 
 export function getChatProvider(): ChatProvider {

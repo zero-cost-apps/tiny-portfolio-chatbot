@@ -1,5 +1,10 @@
 import { Embeddings, type EmbeddingsParams } from "@langchain/core/embeddings";
-import { getOllamaConfig } from "@/lib/config";
+import {
+  getCloudflareEmbeddingConfig,
+  getEmbeddingProvider,
+  getOllamaConfig,
+  type EmbeddingProvider,
+} from "@/lib/config";
 
 export const EXPECTED_EMBEDDING_DIMENSION = 768;
 const EMBED_BATCH_SIZE = 16;
@@ -10,21 +15,56 @@ interface OllamaEmbedResponse {
   error?: string;
 }
 
-/**
- * LangChain-compatible embedding client backed by a local Ollama server.
- * Note: Local Ollama URLs (e.g. http://localhost:11434) are only reachable in
- * local/self-hosted environments, not from cloud serverless functions like Vercel.
- */
-export class OllamaEmbeddingsClient extends Embeddings {
-  private readonly baseUrl: string;
-  private readonly model: string;
+interface CloudflareEmbedResponse {
+  success?: boolean;
+  errors?: Array<{ code?: number; message?: string }>;
+  result?: {
+    data?: unknown;
+    shape?: unknown;
+  };
+}
 
-  constructor(params: EmbeddingsParams = {}) {
-    super(params);
-    const cfg = getOllamaConfig();
-    this.baseUrl = cfg.baseUrl;
-    this.model = cfg.embedModel;
+function validateEmbeddingBatch(
+  rawVectors: unknown,
+  expectedCount: number,
+  providerLabel: string,
+  model: string
+): number[][] {
+  if (!Array.isArray(rawVectors)) {
+    throw new Error(
+      `${providerLabel} embedding response did not include a vector array.`
+    );
   }
+
+  if (rawVectors.length !== expectedCount) {
+    throw new Error(
+      `${providerLabel} returned ${rawVectors.length} embeddings for ${expectedCount} input(s).`
+    );
+  }
+
+  const validated: number[][] = [];
+  for (const vec of rawVectors) {
+    if (
+      !Array.isArray(vec) ||
+      vec.length !== EXPECTED_EMBEDDING_DIMENSION ||
+      vec.some((n) => typeof n !== "number" || !Number.isFinite(n))
+    ) {
+      const actualDim = Array.isArray(vec) ? vec.length : "non-array";
+      throw new Error(
+        `Embedding dimension mismatch: expected ${EXPECTED_EMBEDDING_DIMENSION} for model "${model}", received ${actualDim}.`
+      );
+    }
+    validated.push(vec);
+  }
+
+  return validated;
+}
+
+abstract class BatchedEmbeddingsClient extends Embeddings {
+  protected abstract readonly provider: EmbeddingProvider;
+  protected abstract readonly model: string;
+
+  protected abstract requestEmbeddings(inputs: string[]): Promise<number[][]>;
 
   async embedDocuments(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
@@ -38,6 +78,7 @@ export class OllamaEmbeddingsClient extends Embeddings {
       allEmbeddings.push(...batchVectors);
     }
     console.info("[embeddings] Embedded document chunks", {
+      provider: this.provider,
       model: this.model,
       count: texts.length,
       batches: totalBatches,
@@ -50,12 +91,30 @@ export class OllamaEmbeddingsClient extends Embeddings {
   async embedQuery(text: string): Promise<number[]> {
     const vectors = await this.requestEmbeddings([text]);
     if (vectors.length !== 1) {
-      throw new Error("Ollama returned an unexpected number of query embeddings.");
+      throw new Error(
+        `${this.provider} returned an unexpected number of query embeddings.`
+      );
     }
     return vectors[0];
   }
+}
 
-  private async requestEmbeddings(inputs: string[]): Promise<number[][]> {
+/**
+ * Local-only embedding client backed by Ollama (http://localhost:11434).
+ */
+export class OllamaEmbeddingsClient extends BatchedEmbeddingsClient {
+  protected readonly provider = "ollama" as const;
+  protected readonly model: string;
+  private readonly baseUrl: string;
+
+  constructor(params: EmbeddingsParams = {}) {
+    super(params);
+    const cfg = getOllamaConfig();
+    this.baseUrl = cfg.baseUrl;
+    this.model = cfg.embedModel;
+  }
+
+  protected async requestEmbeddings(inputs: string[]): Promise<number[][]> {
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/api/embed`, {
@@ -81,35 +140,73 @@ export class OllamaEmbeddingsClient extends Embeddings {
       );
     }
 
-    if (!payload || !Array.isArray(payload.embeddings)) {
-      throw new Error("Ollama embedding response is missing the 'embeddings' array.");
-    }
-
-    if (payload.embeddings.length !== inputs.length) {
-      throw new Error(
-        `Ollama returned ${payload.embeddings.length} embeddings for ${inputs.length} input(s).`
-      );
-    }
-
-    const validated: number[][] = [];
-    for (const vec of payload.embeddings) {
-      if (
-        !Array.isArray(vec) ||
-        vec.length !== EXPECTED_EMBEDDING_DIMENSION ||
-        vec.some((n) => typeof n !== "number" || !Number.isFinite(n))
-      ) {
-        const actualDim = Array.isArray(vec) ? vec.length : "non-array";
-        throw new Error(
-          `Embedding dimension mismatch: expected ${EXPECTED_EMBEDDING_DIMENSION} for model "${this.model}", received ${actualDim}.`
-        );
-      }
-      validated.push(vec);
-    }
-
-    return validated;
+    return validateEmbeddingBatch(
+      payload?.embeddings,
+      inputs.length,
+      "Ollama",
+      this.model
+    );
   }
 }
 
-export function createEmbeddingsClient(): OllamaEmbeddingsClient {
+/**
+ * Hosted embedding client backed by Cloudflare Workers AI REST API
+ * (default: @cf/baai/bge-base-en-v1.5, 768 dimensions).
+ */
+export class CloudflareEmbeddingsClient extends BatchedEmbeddingsClient {
+  protected readonly provider = "cloudflare" as const;
+  protected readonly model: string;
+  private readonly accountId: string;
+  private readonly apiToken: string;
+
+  constructor(params: EmbeddingsParams = {}) {
+    super(params);
+    const cfg = getCloudflareEmbeddingConfig();
+    this.accountId = cfg.accountId;
+    this.apiToken = cfg.apiToken;
+    this.model = cfg.model;
+  }
+
+  protected async requestEmbeddings(inputs: string[]): Promise<number[][]> {
+    const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(this.accountId)}/ai/run/${this.model}`;
+
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.apiToken}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
+        body: JSON.stringify({ text: inputs }),
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(`Could not connect to Cloudflare Workers AI (${detail}).`);
+    }
+
+    const payload = (await response.json().catch(() => null)) as CloudflareEmbedResponse | null;
+    if (!response.ok || payload?.success === false) {
+      const cfError = payload?.errors?.[0]?.message;
+      throw new Error(
+        `Cloudflare Workers AI embedding request failed (${response.status}): ${cfError ?? response.statusText}`
+      );
+    }
+
+    return validateEmbeddingBatch(
+      payload?.result?.data,
+      inputs.length,
+      "Cloudflare Workers AI",
+      this.model
+    );
+  }
+}
+
+export function createEmbeddingsClient(): Embeddings {
+  const provider = getEmbeddingProvider();
+  if (provider === "cloudflare") {
+    return new CloudflareEmbeddingsClient();
+  }
   return new OllamaEmbeddingsClient();
 }

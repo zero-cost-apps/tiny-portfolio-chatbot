@@ -24,7 +24,9 @@ function classifyChatErrorStatus(message: string): number {
   if (
     lower.includes("missing or placeholder environment variable") ||
     lower.includes("unsupported chat_provider") ||
+    lower.includes("unsupported embedding_provider") ||
     lower.includes("could not connect to ollama") ||
+    lower.includes("could not connect to cloudflare") ||
     lower.includes("supabase")
   ) {
     return 503;

@@ -3,12 +3,24 @@ import { ingestPortfolio } from "@/lib/rag/ingest";
 
 function classifyErrorStatus(message: string): number {
   const lower = message.toLowerCase();
+  if (lower.includes("429") || lower.includes("rate limit")) {
+    return 429;
+  }
   if (
     lower.includes("missing or placeholder environment variable") ||
+    lower.includes("unsupported embedding_provider") ||
     lower.includes("could not connect to ollama") ||
+    lower.includes("could not connect to cloudflare") ||
     lower.includes("supabase")
   ) {
     return 503;
+  }
+  if (
+    lower.includes("(401)") ||
+    lower.includes("(403)") ||
+    lower.includes("unauthorized")
+  ) {
+    return 502;
   }
   if (
     lower.includes("invalid url") ||
