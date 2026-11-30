@@ -211,9 +211,9 @@ export function ThemeCustomizer() {
               Customise Bot Theme
             </h1>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Edit your <code className="font-mono">window.roBotConfig</code>{" "}
+              {/* Edit your <code className="font-mono">window.roBotConfig</code>{" "}
               values on the left and preview the generic chatbot widget on the
-              right. No API calls are made here.
+              right. No API calls are made here. */}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -235,15 +235,18 @@ export function ThemeCustomizer() {
         {/* Split screen: Left = Editable JSON-like config, Right = Live Widget Preview */}
         <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
           {/* Left half: Editable JSON-like view */}
-          <section className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 space-y-4">
+          <section className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-5 sm:py-2 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3 dark:border-zinc-800">
               <div>
                 <h2 className="text-base font-medium">
-                  Editable Config (<code className="font-mono text-sm">roBotConfig</code>)
+                  Edit Config (<code className="font-mono text-sm">roBotConfig</code>)
+                  {/* Edit any text, color, position,<br /> or starter question inline. */}
+
+
                 </h2>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                {/* <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   Edit any text, color, position, or starter question inline.
-                </p>
+                </p> */}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -266,7 +269,7 @@ export function ThemeCustomizer() {
               </div>
             </div>
 
-            <div className="rounded-lg border border-zinc-200 bg-zinc-950 p-4 font-mono text-xs text-zinc-200 dark:border-zinc-800 space-y-2.5 overflow-x-auto">
+            <div className="rounded-lg border border-zinc-200 bg-zinc-950 p-3 font-mono text-xs text-zinc-200 dark:border-zinc-800 space-y-2.5 overflow-x-auto">
               <div className="text-zinc-400">
                 <span className="text-sky-400">window</span>.roBotConfig = {"{"}
               </div>
@@ -458,6 +461,21 @@ export function ThemeCustomizer() {
                 &lt;script src=&quot;{origin}/widget.js&quot; defer&gt;&lt;/script&gt;
               </code>
             </div> */}
+            <div className="flex items-start gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+              <svg
+                viewBox="0 0 24 24"
+                className="mt-0.5 h-4 w-4 shrink-0 fill-none stroke-current stroke-2 text-zinc-500 dark:text-zinc-400"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 16v-7" />
+                <path d="M12 8h.01" />
+              </svg>
+              <span>
+                We don&apos;t store this configuration in our database. Copy the
+                embed script above and paste it directly into your website HTML.
+              </span>
+            </div>
           </section>
 
           {/* Right half: Live generic chatbot preview */}
@@ -480,16 +498,16 @@ export function ThemeCustomizer() {
                 </button>
               )}
             </div> */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2 pb-0">
               <h2 className="text-base font-medium">Live Widget Preview</h2>
-              <button
+              {/* <button
                 type="button"
                 onClick={triggerDelayedPopupPreview}
                 disabled={isPopupTimerPending}
                 className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 {isPopupTimerPending ? "Popping up in 3s..." : "Test 3s popup + sound"}
-              </button>
+              </button> */}
             </div>
 
             <div className="relative flex min-h-[600px] flex-col justify-end rounded-xl border border-dashed border-zinc-300 bg-zinc-100/80 p-4  dark:border-zinc-700 dark:bg-zinc-950">

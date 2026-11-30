@@ -46,7 +46,7 @@ export function ThemeToggle() {
   }
 
   return (
-    <div className="flex w-full justify-end bg-zinc-50 px-4 pt-4 dark:bg-zinc-950 sm:px-6">
+    <div className="flex fixed w-fit right-0 top-0 justify-end bg-zinc-50 px-4 pt-4 dark:bg-zinc-950 sm:px-6">
       <button
         type="button"
         onClick={toggleTheme}
