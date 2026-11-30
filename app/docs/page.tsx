@@ -4,14 +4,14 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Documentation",
   description:
-    "Step-by-step guide to indexing a public portfolio website, chatting with source citations, and embedding the ro-bot widget.",
+    "Step-by-step guide to indexing a public portfolio website, chatting with source citations, and embedding the bots-everywhere widget.",
   alternates: {
     canonical: "/docs",
   },
   openGraph: {
-    title: "Documentation | ro-bot",
+    title: "Documentation | bots-everywhere",
     description:
-      "Learn how to index your public portfolio website and embed the ro-bot AI chatbot in minutes.",
+      "Learn how to index your public portfolio website and embed the bots-everywhere AI chatbot in minutes.",
     url: "/docs",
   },
 };
@@ -141,7 +141,7 @@ export default function DocsPage() {
           <p>
             <strong>Embed on your website:</strong> Copy the{" "}
             <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">
-              ro-bot
+              bots-everywhere
             </code>{" "}
             script snippet shown after indexing and customize{" "}
             <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs dark:bg-zinc-800">

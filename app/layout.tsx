@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     "website chatbot widget",
     "developer portfolio bot",
     "RAG chatbot",
-    "ro-bot",
+    "bots-everywhere",
   ],
   authors: [{ name: SITE_NAME, url: SITE_URL }],
   creator: SITE_NAME,

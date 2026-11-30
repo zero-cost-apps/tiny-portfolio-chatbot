@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "ro-bot — Turn any portfolio website into an embeddable AI chatbot";
+  "bots-everywhere — Turn any portfolio website into an embeddable AI chatbot";
 export const size = {
   width: 1200,
   height: 630,
@@ -42,7 +42,7 @@ export default function OpenGraphImage() {
               background: "#2563eb",
             }}
           />
-          <span>ro-bot</span>
+          <span>bots-everywhere</span>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>

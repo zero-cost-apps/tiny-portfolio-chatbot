@@ -1,10 +1,80 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   DEFAULT_WIDGET_CONFIG,
   type WidgetConfig,
 } from "@/lib/widget-config";
+
+const MARKDOWN_COMPONENTS: Components = {
+  p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+  ul: ({ children }) => (
+    <ul className="mb-2 list-disc space-y-1 pl-4 last:mb-0">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mb-2 list-decimal space-y-1 pl-4 last:mb-0">{children}</ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  h1: ({ children }) => (
+    <h3 className="mb-1.5 text-base font-semibold first:mt-0">{children}</h3>
+  ),
+  h2: ({ children }) => (
+    <h4 className="mb-1.5 text-sm font-semibold first:mt-0">{children}</h4>
+  ),
+  h3: ({ children }) => (
+    <h5 className="mb-1 text-sm font-medium first:mt-0">{children}</h5>
+  ),
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-medium underline decoration-zinc-400 underline-offset-2 hover:text-zinc-950 dark:hover:text-white"
+    >
+      {children}
+    </a>
+  ),
+  code: ({ className, children }) => {
+    const isBlock = Boolean(className);
+    if (isBlock) {
+      return (
+        <code className="block overflow-x-auto rounded-lg bg-zinc-200/70 p-2.5 font-mono text-xs text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+          {children}
+        </code>
+      );
+    }
+    return (
+      <code className="rounded bg-zinc-200/80 px-1 py-0.5 font-mono text-[0.85em] dark:bg-zinc-900">
+        {children}
+      </code>
+    );
+  },
+  pre: ({ children }) => <pre className="my-2 last:mb-0">{children}</pre>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-2 border-l-2 border-zinc-300 pl-3 text-zinc-700 dark:border-zinc-600 dark:text-zinc-300">
+      {children}
+    </blockquote>
+  ),
+  table: ({ children }) => (
+    <div className="my-2 overflow-x-auto">
+      <table className="w-full border-collapse text-left text-xs">
+        {children}
+      </table>
+    </div>
+  ),
+  th: ({ children }) => (
+    <th className="border-b border-zinc-300 px-2 py-1 font-semibold dark:border-zinc-600">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="border-b border-zinc-200 px-2 py-1 dark:border-zinc-700">
+      {children}
+    </td>
+  ),
+};
 
 interface ChatSource {
   url: string;
@@ -271,12 +341,27 @@ export function PortfolioChatPanel({
                 >
                   <div
                     style={msg.role === "user" ? accentStyle : undefined}
-                    className={`max-w-[85%] rounded-xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${msg.role === "user"
-                        ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                        : "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
+                    className={`max-w-[85%] rounded-xl px-4 py-2.5 text-sm leading-relaxed ${msg.role === "user"
+                      ? "whitespace-pre-wrap bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      : "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
                       }`}
                   >
-                    {msg.content || (isChatting ? "Thinking..." : "")}
+                    {msg.role === "assistant" ? (
+                      msg.content ? (
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={MARKDOWN_COMPONENTS}
+                        >
+                          {msg.content}
+                        </ReactMarkdown>
+                      ) : isChatting ? (
+                        "Thinking..."
+                      ) : (
+                        ""
+                      )
+                    ) : (
+                      msg.content
+                    )}
                   </div>
                   {/* {msg.role === "assistant" &&
                     msg.sources &&
@@ -343,12 +428,12 @@ export function PortfolioChatPanel({
         <span>
           Built with{" "}
           <a
-            href="https://ro-bot.in"
+            href="https://bots-everywhere.vercel.app"
             target="_blank"
             rel="noopener noreferrer"
             className="font-medium text-zinc-600 underline decoration-zinc-300 underline-offset-2 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white"
           >
-            ro-bot
+            bots-everywhere
           </a>
         </span>
       </div>

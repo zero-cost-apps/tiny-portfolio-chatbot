@@ -1,6 +1,6 @@
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  if (document.getElementById("ro-bot-widget-host")) return;
+  if (document.getElementById("bots-everywhere-widget-host")) return;
 
   var currentScript = document.currentScript;
   var globalConfig =
@@ -11,7 +11,7 @@
   var dataset = currentScript && currentScript.dataset ? currentScript.dataset : {};
   var botId = (globalConfig.botId || dataset.botId || "").trim();
   if (!botId) {
-    console.warn("[ro-bot] Missing botId in window.roBotConfig or data-bot-id.");
+    console.warn("[bots-everywhere] Missing botId in window.roBotConfig or data-bot-id.");
     return;
   }
 
@@ -120,14 +120,14 @@
         setTimeout(function () {
           try {
             ctx.close();
-          } catch {}
+          } catch { }
         }, 450);
       }
 
       if (ctx.state === "suspended") {
         ctx.resume().then(triggerChime).catch(function () {
           var unlock = function () {
-            ctx.resume().then(triggerChime).catch(function () {});
+            ctx.resume().then(triggerChime).catch(function () { });
             window.removeEventListener("pointerdown", unlock);
             window.removeEventListener("keydown", unlock);
           };
@@ -143,10 +143,10 @@
   }
 
   function mount() {
-    if (document.getElementById("ro-bot-widget-host")) return;
+    if (document.getElementById("bots-everywhere-widget-host")) return;
 
     var host = document.createElement("div");
-    host.id = "ro-bot-widget-host";
+    host.id = "bots-everywhere-widget-host";
     host.style.position = "fixed";
     host.style.bottom = "20px";
     host.style[position === "bottom-left" ? "left" : "right"] = "20px";
@@ -243,7 +243,7 @@
           iframe = document.createElement("iframe");
           iframe.className = "rb-frame";
           iframe.src = iframeSrc;
-          iframe.title = "ro-bot portfolio chat";
+          iframe.title = "bots-everywhere portfolio chat";
           panel.appendChild(iframe);
         }
       }

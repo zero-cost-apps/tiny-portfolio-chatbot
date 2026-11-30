@@ -160,12 +160,12 @@ export function PortfolioChatbot() {
               Enter a public portfolio website URL to index its pages, embed it
               anywhere with{" "}
               <a
-                href="https://ro-bot.in"
+                href="https://bots-everywhere.vercel.app"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline decoration-zinc-400 underline-offset-2"
               >
-                ro-bot
+                bots-everywhere
               </a>
               , and chat in the owner&apos;s first-person voice.
             </p>
